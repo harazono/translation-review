@@ -1,0 +1,42 @@
+# 読み上げの発音辞書: 「単語 = 読み方のつづり」を 1 行に 1 つ書きます。
+# 大文字と小文字を区別します。複数形の s は自動で付きます (SNPs → snips)。
+# "-" で始めると、語尾に使われる形に当てはまります (RNA-seq など)。
+# 自分だけの読み方は pronunciations.local.txt に書きます (git の対象外。こちらが優先)。
+
+# 実験手法・試薬
+ELISA = eliza
+SYBR = cyber
+ChIP = chip
+-seq = seek
+
+# 配列・ゲノム
+SNP = snip
+contig = con-tig
+UTR = you tee ar
+GWAS = gee wahs
+siRNA = S I RNA
+SINE = sign
+transposon = transpose-on
+retrotransposon = retro transpose-on
+
+# ファイル形式・ツール・データベース
+FASTA = fast A
+FASTQ = fast Q
+BLASTn = blast N
+BLASTp = blast P
+BLASTx = blast X
+SAMtools = sam tools
+samtools = sam tools
+GATK = gee eigh tee kay
+HMMER = hammer
+DESeq2 = D E seek 2
+Pfam = P fam
+RefSeq = ref seek
+Ensembl = ensemble
+
+# 学名
+Oryza = oh-rye-za
+sativa = suh-teeva
+
+# 単位
+GiB = gibibytes

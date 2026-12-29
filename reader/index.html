@@ -28,9 +28,11 @@
                 color: var(--fg); padding: 6px 12px; cursor: pointer; font: inherit; }
   .seg button:last-child { border-right: 0; }
   .seg button.on { background: var(--accent); color: #fff; }
-  .ctrl button { font: inherit; padding: 6px 12px; border-radius: 8px; cursor: pointer;
+  .ctrl button, #refresh { font: inherit; padding: 6px 12px; border-radius: 8px; cursor: pointer;
                  border: 1px solid var(--line); background: var(--panel); color: var(--fg); min-width: 44px; }
   .ctrl button.primary { background: var(--accent); color: #fff; border-color: var(--accent); min-width: 72px; }
+  #refresh { position: absolute; top: 10px; right: 16px; }
+  header .row:first-of-type { padding-right: 72px; }  /* room for #refresh */
   select, input[type=range] { font: inherit; color: var(--fg); background: var(--panel);
                               border: 1px solid var(--line); border-radius: 6px; padding: 4px 6px; }
   label { color: var(--muted); display: inline-flex; gap: 6px; align-items: center; }
@@ -49,6 +51,7 @@
 </head>
 <body>
 <header>
+  <button id="refresh" title="原稿と発音辞書の最新の内容を取り直す (U)">更新</button>
   <div class="row">
     <div class="seg" id="modes">
       <button data-mode="sentence">1文</button>
@@ -60,7 +63,6 @@
       <button id="play" class="primary" title="再生 / 一時停止 (Space)">▶ 再生</button>
       <button id="next" title="次へ (→)">⏭</button>
       <button id="replay" title="もう一度 (R)">↺</button>
-      <button id="refresh" title="原稿の最新の内容を取り直す (U)">更新</button>
     </div>
   </div>
   <div class="row" style="margin-top:8px">

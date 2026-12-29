@@ -39,6 +39,9 @@ import gdoc
 HERE = os.path.dirname(os.path.abspath(__file__))
 TEXT_PATH = os.path.join(HERE, "text.txt")
 SAMPLE_PATH = os.path.join(HERE, "sample.txt")
+# later files take priority; the .local one is private (ignored by git)
+PRONUNCIATION_PATHS = [os.path.join(HERE, "pronunciations.txt"),
+                       os.path.join(HERE, "pronunciations.local.txt")]
 CACHE_DIR = os.path.join(HERE, "cache")
 KOKORO_MODEL = os.path.join(HERE, "models", "kokoro-v1.0.onnx")
 KOKORO_VOICES = os.path.join(HERE, "models", "voices-v1.0.bin")
@@ -97,10 +100,11 @@ def parse_text():
             para.append({"text": display.strip(), "speak": spoken.strip() or None})
     flush()
 
+    pronunciations = load_pronunciations()
     for ch in chapters:
         for sents in ch["paragraphs"]:
             for sent in sents:
-                sent["speak"] = sent["speak"] or to_spoken(sent["text"])
+                sent["speak"] = sent["speak"] or to_spoken(sent["text"], pronunciations)
                 # from the content, so that a page showing an older version of
                 # the text never plays a different sentence
                 sent["id"] = hashlib.sha1(f"{sent['text']}|{sent['speak']}".encode()).hexdigest()[:16]
@@ -149,8 +153,29 @@ SUBS = [
 ]
 
 
-def to_spoken(text):
+def load_pronunciations():
+    """[(pattern, replacement)] from the "word = spelling" lines, longest word first."""
+    words = {}
+    for path in PRONUNCIATION_PATHS:
+        if os.path.exists(path):
+            with open(path, encoding="utf-8-sig") as f:
+                for line in f:
+                    word, eq, spoken = line.partition("=")
+                    if eq and word.strip() and spoken.strip() and not line.lstrip().startswith("#"):
+                        words[word.strip()] = spoken.strip()
+    rules = []
+    for word in sorted(words, key=len, reverse=True):
+        suffix = word.startswith("-")
+        rules.append((re.compile(("(?<=[A-Za-z0-9])" if suffix else "(?<![A-Za-z0-9])")
+                                 + re.escape(word) + "(s?)(?![A-Za-z0-9])"),
+                      (" " if suffix else "") + words[word]))
+    return rules
+
+
+def to_spoken(text, pronunciations=()):
     s = text
+    for pat, spoken in pronunciations:
+        s = pat.sub(lambda m: spoken + m[1], s)
     for pat, rep in SUBS:
         s = re.sub(pat, rep, s)
     # remaining parentheses become comma-delimited asides

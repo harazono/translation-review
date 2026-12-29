@@ -180,6 +180,21 @@ If the port is busy, the next free one is used. You can also choose a port with 
 - To use Gemini, set your API key in the environment variable `GEMINI_API_KEY`,
   or put it on the first line of `reader/gemini_api_key.txt`.
 
+### Fixing the pronunciation
+
+[`reader/pronunciations.txt`](reader/pronunciations.txt) holds readings for common bioinformatics terms such as `ELISA`, `FASTQ` and `RNA-seq`. Every speech engine uses it.
+
+To add your own, create `reader/pronunciations.local.txt` with one `word = spelling to read` per line (it takes priority and is ignored by git).
+
+```
+ELISA = eliza
+-seq = seek
+```
+
+- Matching is case-sensitive, and a plural `s` is handled automatically.
+- An entry starting with `-` matches at the end of a compound, as in `RNA-seq`.
+- After editing, press the "更新" (refresh) button on the page.
+
 ### Reading a Google Doc aloud
 
 Pass a URL (or document ID) to read that document instead of `text.txt`. The document can stay private.
@@ -274,7 +289,7 @@ translation_review.py   The tool (server and page in one file)
 requirements.txt        Extra package for the Google Docs integration (optional)
 README.md / README.en.md
 docs/                   Screenshots
-reader/                 Read-aloud tool (server.py, gdoc.py, index.html, sample.txt, requirements.txt)
+reader/                 Read-aloud tool (server.py, gdoc.py, index.html, pronunciations.txt, sample.txt, requirements.txt)
 ejdict/                 English–Japanese dictionary data (created on first launch)
 credentials.json        OAuth client (you add it to use Drive; keep it secret)
 ~/.config/translation-review/token.json   Google sign-in (created on first sign-in; keep it secret)
