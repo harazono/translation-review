@@ -175,7 +175,8 @@ def load_pronunciations():
 def to_spoken(text, pronunciations=()):
     s = text
     for pat, spoken in pronunciations:
-        s = pat.sub(lambda m: spoken + m[1], s)
+        # add the plural s, unless the spelling already ends in one (GiBs)
+        s = pat.sub(lambda m: spoken if spoken.endswith("s") else spoken + m[1], s)
     for pat, rep in SUBS:
         s = re.sub(pat, rep, s)
     # remaining parentheses become comma-delimited asides
