@@ -14,3 +14,13 @@ __pycache__/
 .venv/
 venv/
 .DS_Store
+
+# 読み上げツール (reader/): API キー・未発表の原稿・生成した音声 (絶対にコミットしない)
+gemini_api_key.txt
+.env
+.env.*
+reader/*.txt
+!reader/sample.txt
+!reader/requirements.txt
+reader/cache/
+reader/models/
