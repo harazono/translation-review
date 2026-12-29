@@ -2,7 +2,8 @@
 
 Serves index.html, the parsed text (text.txt, or sample.txt if there is
 none) and synthesized audio
-(macOS `say` or the Gemini TTS API). Standard library only.
+(macOS `say`, Kokoro on this computer, or the Gemini TTS API). Standard
+library only, except that Kokoro needs requirements.txt and two model files.
 
 Gemini API key: environment variable GEMINI_API_KEY (or GOOGLE_API_KEY),
 or the first line of gemini_api_key.txt next to this file.
@@ -10,6 +11,7 @@ or the first line of gemini_api_key.txt next to this file.
 
 import base64
 import hashlib
+import importlib.util
 import json
 import os
 import re
@@ -17,15 +19,20 @@ import struct
 import subprocess
 import sys
 import tempfile
+import threading
 import urllib.error
 import urllib.parse
 import urllib.request
+import zipfile
+from collections import defaultdict
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 TEXT_PATH = os.path.join(HERE, "text.txt")
 SAMPLE_PATH = os.path.join(HERE, "sample.txt")
 CACHE_DIR = os.path.join(HERE, "cache")
+KOKORO_MODEL = os.path.join(HERE, "models", "kokoro-v1.0.onnx")
+KOKORO_VOICES = os.path.join(HERE, "models", "voices-v1.0.bin")
 PORT = int(os.environ.get("PORT", "8765"))
 ALLOWED_HOSTS = {f"127.0.0.1:{PORT}", f"localhost:{PORT}"}
 GEMINI_BASE = "https://generativelanguage.googleapis.com/v1beta"
@@ -149,6 +156,37 @@ def synth_say(text, voice, path):
         os.unlink(src)
 
 
+# ---------- Kokoro ----------
+
+_kokoro = None
+_kokoro_lock = threading.Lock()  # espeak, used for the phonemes, is not thread-safe
+
+
+def kokoro_voices():
+    """English voices, or [] if the package or the model files are missing."""
+    if not (importlib.util.find_spec("kokoro_onnx")
+            and os.path.exists(KOKORO_MODEL) and os.path.exists(KOKORO_VOICES)):
+        return []
+    # the voices file is an .npz archive with one entry per voice; the first
+    # letter is the language (a: American, b: British English)
+    langs = {"a": "en_US", "b": "en_GB"}
+    with zipfile.ZipFile(KOKORO_VOICES) as z:
+        names = sorted(n[:-4] for n in z.namelist() if n.endswith(".npy"))
+    return [{"name": n, "lang": langs[n[0]]} for n in names if n[0] in langs]
+
+
+def synth_kokoro(text, voice, path):
+    global _kokoro
+    with _kokoro_lock:
+        if _kokoro is None:
+            from kokoro_onnx import Kokoro
+            _kokoro = Kokoro(KOKORO_MODEL, KOKORO_VOICES)
+        samples, rate = _kokoro.create(text, voice=voice, lang="en-gb" if voice[0] == "b" else "en-us")
+    pcm = (samples.clip(-1, 1) * 32767).astype("<i2").tobytes()
+    with open(path, "wb") as f:
+        f.write(wav_header(len(pcm), rate) + pcm)
+
+
 # ---------- Gemini ----------
 
 def gemini_key():
@@ -248,6 +286,11 @@ def wav_header(n, rate, ch=1, bits=16):
 
 # ---------- HTTP ----------
 
+# one lock per audio file, so that playback and prefetch never synthesize
+# (or pay for) the same sentence twice
+_audio_locks = defaultdict(threading.Lock)
+
+
 class Handler(BaseHTTPRequestHandler):
     def log_message(self, fmt, *args):
         sys.stderr.write("%s\n" % (fmt % args))
@@ -279,7 +322,7 @@ class Handler(BaseHTTPRequestHandler):
             elif url.path == "/api/doc":
                 self.json(parse_text())
             elif url.path == "/api/voices":
-                self.json({"say": say_voices(),
+                self.json({"say": say_voices(), "kokoro": kokoro_voices(),
                            "gemini": {"available": bool(gemini_key()), "voices": GEMINI_VOICES}})
             elif url.path == "/api/tts":
                 self.tts(q)
@@ -296,15 +339,20 @@ class Handler(BaseHTTPRequestHandler):
         text = sent["speak"]
         key = hashlib.sha1(f"{engine}|{voice}|{text}".encode()).hexdigest()
         path = os.path.join(CACHE_DIR, key + ".wav")
-        if not os.path.exists(path):
-            tmp = path[:-4] + ".tmp.wav"  # say infers the format from the extension
-            if engine == "gemini":
-                if not gemini_key():
-                    return self.json({"error": "Gemini API key is not set"}, 400)
-                synth_gemini(text, voice, tmp)
-            else:
-                synth_say(text, voice, tmp)
-            os.replace(tmp, path)
+        with _audio_locks[key]:
+            if not os.path.exists(path):
+                tmp = path[:-4] + ".tmp.wav"  # say infers the format from the extension
+                if engine == "gemini":
+                    if not gemini_key():
+                        return self.json({"error": "Gemini API key is not set"}, 400)
+                    synth_gemini(text, voice, tmp)
+                elif engine == "kokoro":
+                    if voice not in [v["name"] for v in kokoro_voices()]:
+                        return self.json({"error": "Kokoro is not installed or has no such voice"}, 400)
+                    synth_kokoro(text, voice, tmp)
+                else:
+                    synth_say(text, voice, tmp)
+                os.replace(tmp, path)
         with open(path, "rb") as f:
             self.send(200, f.read(), "audio/wav", {"Cache-Control": "no-store"})
 

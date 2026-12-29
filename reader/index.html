@@ -66,6 +66,7 @@
     <label>音声
       <select id="engine">
         <option value="say">macOS say</option>
+        <option value="kokoro">Kokoro（ローカル）</option>
         <option value="gemini">Gemini TTS</option>
       </select>
     </label>
@@ -84,7 +85,7 @@ const store = {
   set(k, v) { try { localStorage.setItem('reader.' + k, v); } catch {} },
 };
 
-let doc = [], flat = [], voices = { say: [], gemini: { available: false, voices: [] } };
+let doc = [], flat = [], voices = { say: [], kokoro: [], gemini: { available: false, voices: [] } };
 let mode = store.get('mode', 'sentence');
 let cur = 0;           // index into flat
 let queue = [];        // flat indices to play
@@ -162,7 +163,7 @@ async function playIndex(i) {
   cur = i; highlight();
   audio.src = url(i);
   audio.playbackRate = +$('speed').value;
-  status($('engine').value === 'gemini' ? '音声を生成中…' : '');
+  status($('engine').value === 'say' ? '' : '音声を生成中…');
   try {
     await audio.play();
     status('');
@@ -172,7 +173,7 @@ async function playIndex(i) {
     status('再生できませんでした: ' + (r?.error || e.message), true);
     stop(); return;
   }
-  // Gemini takes a few seconds per sentence, so warm the next two
+  // Kokoro and Gemini take a few seconds per sentence, so warm the next two
   prefetch(i + 1); prefetch(i + 2);
 }
 
@@ -224,12 +225,12 @@ function setMode(m) {
 
 function fillVoices() {
   const eng = $('engine').value, sel = $('voice'); sel.innerHTML = '';
-  const list = eng === 'gemini' ? voices.gemini.voices.map((n) => ({ name: n })) : voices.say;
+  const list = eng === 'gemini' ? voices.gemini.voices.map((n) => ({ name: n })) : voices[eng];
   list.forEach((v) => {
     const o = document.createElement('option'); o.value = v.name;
     o.textContent = v.lang ? `${v.name} (${v.lang})` : v.name; sel.appendChild(o);
   });
-  const saved = store.get('voice.' + eng, eng === 'gemini' ? 'Kore' : 'Samantha');
+  const saved = store.get('voice.' + eng, { say: 'Samantha', kokoro: 'af_heart', gemini: 'Kore' }[eng]);
   if ([...sel.options].some((o) => o.value === saved)) sel.value = saved;
   warmed.clear();
 }
@@ -242,6 +243,10 @@ $('replay').onclick = replay;
 $('engine').onchange = () => {
   if ($('engine').value === 'gemini' && !voices.gemini.available) {
     status('Gemini の API キーが設定されていません。reader/gemini_api_key.txt に保存するか、GEMINI_API_KEY を設定してサーバーを再起動してください。', true);
+    $('engine').value = 'say';
+  }
+  if ($('engine').value === 'kokoro' && !voices.kokoro.length) {
+    status('Kokoro が準備できていません。README の手順でインストールし、reader/.venv/bin/python でサーバーを起動してください。', true);
     $('engine').value = 'say';
   }
   store.set('engine', $('engine').value); stop(); fillVoices();
@@ -270,8 +275,10 @@ document.addEventListener('keydown', (e) => {
   } catch (e) { status('サーバーに接続できません: ' + e.message, true); return; }
   const gOpt = $('engine').querySelector('option[value=gemini]');
   if (!voices.gemini.available) gOpt.textContent = 'Gemini TTS（APIキー未設定）';
+  if (!voices.kokoro.length) $('engine').querySelector('option[value=kokoro]').textContent = 'Kokoro（未インストール）';
   const eng = store.get('engine', 'say');
-  $('engine').value = eng === 'gemini' && voices.gemini.available ? 'gemini' : 'say';
+  const ok = { kokoro: voices.kokoro.length > 0, gemini: voices.gemini.available };
+  $('engine').value = ok[eng] ? eng : 'say';
   fillVoices();
   render();
 })();

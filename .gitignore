@@ -21,3 +21,4 @@ gemini_api_key.txt
 .env.*
 reader/text.txt
 reader/cache/
+reader/models/

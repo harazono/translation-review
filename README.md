@@ -156,7 +156,7 @@ Google ドキュメントの 1 段落が、このツールの 1 段落になり�
 
 ## 英文の読み上げ (reader/)
 
-英文を音声で聞くための、本体とは独立した小さなツールです。Python 標準ライブラリだけで動きます。
+英文を音声で聞くための、本体とは独立した小さなツールです。Kokoro を使う場合を除き、Python 標準ライブラリだけで動きます。
 
 ```bash
 python3 reader/server.py
@@ -167,11 +167,30 @@ python3 reader/server.py
 - 読み上げる文章は `reader/text.txt` に置きます（ないときは見本の `sample.txt` を表示します）。
   1 行に 1 文、空行で段落の区切り、`# ` で始まる行が章の見出しです。
   `表示する文 || 読み上げる文` と書くと、読み方を指定できます。
-- 音声は **macOS の `say`**（この Mac の中だけで処理。macOS のみ）と **Gemini TTS**（オンライン・有料の場合あり）から選べます。
+- 音声は次の 3 つから選べます。
+  - **macOS の `say`** — この Mac の中だけで処理します。macOS のみ
+  - **Kokoro** — 自然な声の音声合成です。この PC の中だけで処理し、無料です。下記のインストールが必要です
+  - **Gemini TTS** — オンラインで処理します。有料の場合があります
 - Gemini を使うときは、API キーを環境変数 `GEMINI_API_KEY` に設定します。
   `reader/gemini_api_key.txt` の 1 行目に書くこともできます。
 
-`text.txt`・`gemini_api_key.txt`・生成した音声の `cache/` は `.gitignore` に入れてあります。コミットしないでください。
+### Kokoro を使う
+
+Python 3.10〜3.14 が必要です。モデル（約 350 MB）とライブラリ（約 40 MB）をダウンロードします。
+
+```bash
+cd reader
+python3 -m venv .venv
+.venv/bin/python -m pip install -r requirements.txt
+mkdir -p models
+curl -L -o models/kokoro-v1.0.onnx https://github.com/thewh1teagle/kokoro-onnx/releases/download/model-files-v1.1/kokoro-v1.0.onnx
+curl -L -o models/voices-v1.0.bin https://github.com/thewh1teagle/kokoro-onnx/releases/download/model-files-v1.1/voices-v1.0.bin
+.venv/bin/python server.py
+```
+
+2 回目以降は最後の行だけで起動できます。`python3 server.py` で起動すると、Kokoro は選べません。
+
+`text.txt`・`gemini_api_key.txt`・Kokoro の `models/`・生成した音声の `cache/` は `.gitignore` に入れてあります。コミットしないでください。
 
 ## セキュリティとプライバシー
 
@@ -185,7 +204,7 @@ python3 reader/server.py
 | 辞書ポップアップのリンク | Weblio・英辞郎・Cambridge・Google | リンクを押したときだけ、その単語 |
 | Drive から読み込む | Google | 読み込むドキュメントの ID |
 | 論文 (DOI) モード | OpenAlex・Europe PMC・arXiv | 入力した DOI |
-| 読み上げ (reader/) で Gemini TTS を選ぶ | Google | 読み上げる英文と、先読みする次の 2 文（macOS の `say` では送信しません） |
+| 読み上げ (reader/) で Gemini TTS を選ぶ | Google | 読み上げる英文と、先読みする次の 2 文（macOS の `say` と Kokoro では送信しません） |
 
 読み上げで Gemini TTS を選んだ場合を除き、原稿の本文がまとめて外部に送られることはありません。英和辞書（EJDict）はこの PC の中だけで引きます。
 
@@ -234,7 +253,7 @@ translation_review.py   本体（サーバーと画面を 1 ファイルに同�
 requirements.txt        Google ドキュメント連携用の追加ライブラリ（任意）
 README.md / README.en.md
 docs/                   スクリーンショット
-reader/                 英文の読み上げツール（server.py・index.html・sample.txt）
+reader/                 英文の読み上げツール（server.py・index.html・sample.txt・requirements.txt）
 ejdict/                 英和辞書データ（初回起動時に自動作成）
 credentials.json        OAuth クライアント（Drive を使う場合に自分で配置。秘密）
 ~/.config/translation-review/token.json   Google ログイン情報（初回ログイン時に自動作成。秘密）
@@ -245,4 +264,5 @@ credentials.json        OAuth クライアント（Drive を使う場合に自�
 [MIT License](LICENSE)
 
 英和辞書データ [EJDict-hand](https://github.com/kujirahand/EJDict)（CC0）は本リポジトリには含まれず、初回起動時に取得します。
+読み上げの [Kokoro-82M](https://huggingface.co/hexgrad/Kokoro-82M)（Apache 2.0）と [kokoro-onnx](https://github.com/thewh1teagle/kokoro-onnx)（MIT。GPL 3.0 の espeak-ng と phonemizer を利用）も含まれず、使う人が各自でインストールします。
 英英辞書には [Free Dictionary API](https://dictionaryapi.dev/)、論文 (DOI) モードには [OpenAlex](https://openalex.org/)・[Europe PMC](https://europepmc.org/)・[arXiv](https://arxiv.org/) の API を利用しています。
