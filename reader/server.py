@@ -123,7 +123,7 @@ SUBS = [
     (r"\bfg\b", "femtograms"),
     (r"\s*→\s*", " to "),
     (r"5′", "5 prime"),
-    (r"(\d)([⁰¹²³⁴⁵⁶⁷⁸⁹]+)", lambda m: f"{m[1]} to the power of {unicodedata.normalize("NFKC", m[2])}"),
+    (r"(\d)([⁰¹²³⁴⁵⁶⁷⁸⁹]+)", lambda m: m[1] + " to the power of " + unicodedata.normalize("NFKC", m[2])),
     (r"\(Fig\. (\d+) \((\d+)\)\)", r", Figure \1, step \2,"),
     (r"\(Fig\. (\d+)\)", r", Figure \1,"),
     (r"\be\.g\.,", "for example,"),
