@@ -1,0 +1,11 @@
+# Sample
+
+This is a sample text for the read-aloud tool.
+Put your own text in text.txt, with one sentence per line.
+
+A blank line starts a new paragraph.
+The primer binds at 60 °C. || The primer binds at sixty degrees Celsius.
+
+# Second chapter
+
+A line that starts with a hash sign begins a new chapter.

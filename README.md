@@ -15,6 +15,7 @@ LLM などで英訳した原稿を、著者自身が 1 段落ずつ確認する�
 - **前の版との差分** — 原稿を読み直したときの変更箇所を、追加は緑・削除は赤で表示
 - **Google ドキュメント連携** — 非公開のままの Google ドキュメントから原稿を直接読み込み（任意）
 - **論文 (DOI) モード** — DOI を入れると、その論文の英文を表示し、同じ辞書・単語帳で読める
+- **英文の読み上げ** — 英文を 1 文・段落・章の単位で音声で聞ける別ツール（[reader/](#英文の読み上げ-reader)）
 - Python 標準ライブラリだけで動作（Google 連携を使う場合のみ追加ライブラリが必要）
 
 ![辞書ポップアップ: 英和・英英の意味と単語帳への登録](docs/screenshot-dictionary.png)
@@ -153,6 +154,25 @@ Google ドキュメントの 1 段落が、このツールの 1 段落になり�
 - 大学や会社の Google Workspace アカウントでは、管理者の設定で外部アプリへのアクセスがブロックされていることがあります。
   その場合はプロジェクトを組織内で作って「内部」にするか、管理者に確認してください。
 
+## 英文の読み上げ (reader/)
+
+英文を音声で聞くための、本体とは独立した小さなツールです。Python 標準ライブラリだけで動きます。
+
+```bash
+python3 reader/server.py
+```
+
+`http://localhost:8765` を開いてください。ポートは環境変数 `PORT` で変えられます。
+
+- 読み上げる文章は `reader/text.txt` に置きます（ないときは見本の `sample.txt` を表示します）。
+  1 行に 1 文、空行で段落の区切り、`# ` で始まる行が章の見出しです。
+  `表示する文 || 読み上げる文` と書くと、読み方を指定できます。
+- 音声は **macOS の `say`**（この Mac の中だけで処理。macOS のみ）と **Gemini TTS**（オンライン・有料の場合あり）から選べます。
+- Gemini を使うときは、API キーを環境変数 `GEMINI_API_KEY` に設定します。
+  `reader/gemini_api_key.txt` の 1 行目に書くこともできます。
+
+`text.txt`・`gemini_api_key.txt`・生成した音声の `cache/` は `.gitignore` に入れてあります。コミットしないでください。
+
 ## セキュリティとプライバシー
 
 未発表の原稿を扱うので、次のように作っています。
@@ -165,8 +185,9 @@ Google ドキュメントの 1 段落が、このツールの 1 段落になり�
 | 辞書ポップアップのリンク | Weblio・英辞郎・Cambridge・Google | リンクを押したときだけ、その単語 |
 | Drive から読み込む | Google | 読み込むドキュメントの ID |
 | 論文 (DOI) モード | OpenAlex・Europe PMC・arXiv | 入力した DOI |
+| 読み上げ (reader/) で Gemini TTS を選ぶ | Google | 読み上げる英文と、先読みする次の 2 文（macOS の `say` では送信しません） |
 
-原稿の本文がまとめて外部に送られることはありません。英和辞書（EJDict）はこの PC の中だけで引きます。
+読み上げで Gemini TTS を選んだ場合を除き、原稿の本文がまとめて外部に送られることはありません。英和辞書（EJDict）はこの PC の中だけで引きます。
 
 **このツールを使える人を限定する仕組み**
 
@@ -213,6 +234,7 @@ translation_review.py   本体（サーバーと画面を 1 ファイルに同�
 requirements.txt        Google ドキュメント連携用の追加ライブラリ（任意）
 README.md / README.en.md
 docs/                   スクリーンショット
+reader/                 英文の読み上げツール（server.py・index.html・sample.txt）
 ejdict/                 英和辞書データ（初回起動時に自動作成）
 credentials.json        OAuth クライアント（Drive を使う場合に自分で配置。秘密）
 ~/.config/translation-review/token.json   Google ログイン情報（初回ログイン時に自動作成。秘密）

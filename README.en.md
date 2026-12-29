@@ -17,6 +17,7 @@ It is meant for authors who translate their manuscript with an LLM or similar to
 - **Diff against the previous version** — When you reload the drafts, additions are shown in green and deletions in red.
 - **Google Docs integration** — Load drafts directly from private Google Docs (optional).
 - **Paper (DOI) mode** — Enter a DOI to read that paper's English text with the same dictionary and word list.
+- **Read-aloud** — A separate tool that reads English text aloud by sentence, paragraph or chapter ([reader/](#read-aloud-reader)).
 - Runs on the Python standard library alone; only the Google Docs integration needs an extra package.
 
 ![Dictionary popup with English–Japanese and English–English definitions](docs/screenshot-dictionary.png)
@@ -157,6 +158,26 @@ Headings count as paragraphs too, so keep the Japanese and English documents str
 - University or company Google Workspace accounts may block third-party apps.
   In that case, create the project inside your organization and choose "Internal", or ask your administrator.
 
+## Read-aloud (reader/)
+
+A small tool, separate from the main one, for listening to English text. It needs only the Python standard library.
+Its interface is in Japanese.
+
+```bash
+python3 reader/server.py
+```
+
+Open `http://localhost:8765`. Set the environment variable `PORT` to use another port.
+
+- Put your text in `reader/text.txt` (without it, the bundled `sample.txt` is shown).
+  Write one sentence per line; a blank line starts a new paragraph, and a line starting with `# ` is a chapter heading.
+  Use `displayed text || spoken text` to control how a sentence is read.
+- Choose between **macOS `say`** (processed on your Mac; macOS only) and **Gemini TTS** (online, may incur charges).
+- To use Gemini, set your API key in the environment variable `GEMINI_API_KEY`,
+  or put it on the first line of `reader/gemini_api_key.txt`.
+
+`text.txt`, `gemini_api_key.txt` and the generated audio in `cache/` are listed in `.gitignore`. Do not commit them.
+
 ## Security and privacy
 
 The tool handles unpublished manuscripts, so it is built as follows.
@@ -169,8 +190,9 @@ The tool handles unpublished manuscripts, so it is built as follows.
 | Links in the dictionary popup | Weblio, Eijiro, Cambridge, Google | The word, only when you click a link |
 | Loading from Drive | Google | The IDs of the documents you load |
 | Paper (DOI) mode | OpenAlex, Europe PMC, arXiv | The DOI you enter |
+| Read-aloud (reader/) with Gemini TTS | Google | The text being read and the next two sentences, fetched ahead (nothing with macOS `say`) |
 
-Your manuscript text is never sent out as a whole. The English–Japanese dictionary (EJDict) is searched on your computer.
+Unless you choose Gemini TTS for read-aloud, your manuscript text is never sent out as a whole. The English–Japanese dictionary (EJDict) is searched on your computer.
 
 **Who can use the tool**
 
@@ -218,6 +240,7 @@ translation_review.py   The tool (server and page in one file)
 requirements.txt        Extra package for the Google Docs integration (optional)
 README.md / README.en.md
 docs/                   Screenshots
+reader/                 Read-aloud tool (server.py, index.html, sample.txt)
 ejdict/                 English–Japanese dictionary data (created on first launch)
 credentials.json        OAuth client (you add it to use Drive; keep it secret)
 ~/.config/translation-review/token.json   Google sign-in (created on first sign-in; keep it secret)
