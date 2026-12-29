@@ -28,9 +28,11 @@
                 color: var(--fg); padding: 6px 12px; cursor: pointer; font: inherit; }
   .seg button:last-child { border-right: 0; }
   .seg button.on { background: var(--accent); color: #fff; }
-  .ctrl button { font: inherit; padding: 6px 12px; border-radius: 8px; cursor: pointer;
+  .ctrl button, #refresh { font: inherit; padding: 6px 12px; border-radius: 8px; cursor: pointer;
                  border: 1px solid var(--line); background: var(--panel); color: var(--fg); min-width: 44px; }
   .ctrl button.primary { background: var(--accent); color: #fff; border-color: var(--accent); min-width: 72px; }
+  #refresh { position: absolute; top: 10px; right: 16px; }
+  header .row:first-of-type { padding-right: 72px; }  /* room for #refresh */
   select, input[type=range] { font: inherit; color: var(--fg); background: var(--panel);
                               border: 1px solid var(--line); border-radius: 6px; padding: 4px 6px; }
   label { color: var(--muted); display: inline-flex; gap: 6px; align-items: center; }
@@ -49,6 +51,7 @@
 </head>
 <body>
 <header>
+  <button id="refresh" title="原稿と発音辞書の最新の内容を取り直す (U)">更新</button>
   <div class="row">
     <div class="seg" id="modes">
       <button data-mode="sentence">1文</button>
@@ -72,7 +75,7 @@
     </label>
     <label>声 <select id="voice"></select></label>
     <label>速度 <input type="range" id="speed" min="0.5" max="1.5" step="0.05"><span id="speedv"></span></label>
-    <span class="keys">Space 再生/停止 · ←→ 前後 · R もう一度 · 1/2/3 モード</span>
+    <span class="keys">Space 再生/停止 · ←→ 前後 · R もう一度 · 1/2/3 モード · U 更新</span>
   </div>
   <div id="status"></div>
 </header>
@@ -116,8 +119,34 @@ function render() {
       });
     });
   });
-  cur = Math.min(+store.get('cur', 0) || 0, flat.length - 1);
-  highlight();
+}
+
+// Fetch the latest text, keeping the current position and playback if the
+// current sentence is still there
+async function refresh() {
+  const btn = $('refresh');
+  if (btn.disabled) return;
+  btn.disabled = true; status('原稿を取り直しています…');
+  try {
+    const next = await fetch('/api/doc').then((r) => r.json());
+    if (next.error) throw new Error(next.error);
+    if (JSON.stringify(next) === JSON.stringify(doc)) { status('原稿に変更はありません。'); return; }
+    const old = flat, oldCur = Math.max(cur, 0), known = new Set(old.map((s) => s.id));
+    doc = next; render(); warmed.clear();
+    const at = new Map();
+    flat.forEach((s, i) => at.set(s.id, [...(at.get(s.id) || []), i]));
+    const nearest = (id) => at.get(id)?.reduce((a, b) => (Math.abs(b - oldCur) < Math.abs(a - oldCur) ? b : a));
+    // the current sentence, or the first one after it that still exists
+    let k = oldCur;
+    while (k < old.length && nearest(old[k].id) === undefined) k++;
+    cur = k < old.length ? nearest(old[k].id) : Math.min(oldCur, flat.length - 1);
+    if (k === oldCur && k < old.length) { if (queue.length) queue = unitIndices(cur); } else stop();
+    highlight();
+    const added = flat.filter((s) => !known.has(s.id)).length, gone = old.filter((s) => !at.has(s.id)).length;
+    status(`原稿を更新しました（新しい文 ${added}・なくなった文 ${gone}）。`);
+  } catch (e) {
+    status('更新できませんでした: ' + e.message, true);
+  } finally { btn.disabled = false; }
 }
 
 function unitIndices(i) {
@@ -242,6 +271,7 @@ $('play').onclick = toggle;
 $('prev').onclick = () => move(-1);
 $('next').onclick = () => move(1);
 $('replay').onclick = replay;
+$('refresh').onclick = refresh;
 $('engine').onchange = () => {
   if ($('engine').value === 'gemini' && !voices.gemini.available) {
     status('Gemini の API キーが設定されていません。reader/gemini_api_key.txt に保存するか、GEMINI_API_KEY を設定してサーバーを再起動してください。', true);
@@ -264,6 +294,7 @@ document.addEventListener('keydown', (e) => {
   else if (e.key === 'ArrowRight') { e.preventDefault(); move(1); }
   else if (e.key === 'ArrowLeft') { e.preventDefault(); move(-1); }
   else if (e.key === 'r' || e.key === 'R' || e.key === 'Enter') { e.preventDefault(); replay(); }
+  else if ((e.key === 'u' || e.key === 'U') && !e.metaKey && !e.ctrlKey) { e.preventDefault(); refresh(); }
   else if (e.key === '1') { stop(); setMode('sentence'); }
   else if (e.key === '2') { stop(); setMode('paragraph'); }
   else if (e.key === '3') { stop(); setMode('chapter'); }
@@ -274,6 +305,7 @@ document.addEventListener('keydown', (e) => {
   $('speed').value = store.get('speed', '0.8'); $('speed').oninput();
   try {
     [doc, voices] = await Promise.all([fetch('/api/doc').then((r) => r.json()), fetch('/api/voices').then((r) => r.json())]);
+    if (doc.error) { status(doc.error, true); return; }
   } catch (e) { status('サーバーに接続できません: ' + e.message, true); return; }
   const gOpt = $('engine').querySelector('option[value=gemini]');
   if (!voices.gemini.available) gOpt.textContent = 'Gemini TTS（APIキー未設定）';
@@ -283,6 +315,8 @@ document.addEventListener('keydown', (e) => {
   $('engine').value = ok[eng] ? eng : 'say';
   fillVoices();
   render();
+  cur = Math.min(+store.get('cur', 0) || 0, flat.length - 1);
+  highlight();
 })();
 </script>
 </body>

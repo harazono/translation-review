@@ -175,6 +175,33 @@ python3 reader/server.py
 - Gemini を使うときは、API キーを環境変数 `GEMINI_API_KEY` に設定します。
   `reader/gemini_api_key.txt` の 1 行目に書くこともできます。
 
+### 発音を直す
+
+`ELISA`（エライザ）、`FASTQ`、`RNA-seq` など、バイオインフォマティクスでよく使う語の読み方を [`reader/pronunciations.txt`](reader/pronunciations.txt) に入れてあります。どの音声でも使われます。
+
+自分の読み方を足すときは、`reader/pronunciations.local.txt` を作り、`単語 = 読み方のつづり` を 1 行に 1 つ書きます（こちらが優先されます。git の対象外）。
+
+```
+ELISA = eliza
+-seq = seek
+```
+
+- 大文字と小文字を区別します。複数形の `s` は自動で付きます。
+- `-` で始めると、`RNA-seq` のように語尾に使われる形に当てはまります。
+- 書き換えたら、ページの「更新」ボタンを押すと反映されます。
+
+### Google ドキュメントを読み上げる
+
+URL（またはドキュメント ID）を渡すと、`text.txt` の代わりにそのドキュメントを読み上げます。非公開のままで構いません。
+
+```bash
+python3 reader/server.py "https://docs.google.com/document/d/…/edit"
+```
+
+- 本体の「Drive から読み込む」で保存したログイン情報（読み取り専用）を使います。先に本体で一度ログインしてください（[Google ドキュメントから読み込む](#google-ドキュメントから読み込む) 参照）。追加のライブラリは不要です。
+- 「更新」ボタン（U キー）を押すと、最新の内容を取り直します。読んでいた位置はそのまま残り、再生中の文が変わっていなければ再生も続きます。
+- 取り消し線の付いた文章・表・画像・参考文献の一覧は読み上げません。見出しは章になります。
+
 ### Kokoro を使う
 
 Python 3.10〜3.14 が必要です。モデル（約 350 MB）とライブラリ（約 40 MB）をダウンロードします。
@@ -203,7 +230,7 @@ curl -L -o models/voices-v1.0.bin https://github.com/thewh1teagle/kokoro-onnx/re
 |---|---|---|
 | 単語をクリック／「辞書で調べる」 | dictionaryapi.dev | その単語・熟語だけ（右の設定「英英辞書（オンライン）も使う」をオフにすると送信しません） |
 | 辞書ポップアップのリンク | Weblio・英辞郎・Cambridge・Google | リンクを押したときだけ、その単語 |
-| Drive から読み込む | Google | 読み込むドキュメントの ID |
+| Drive から読み込む／読み上げ (reader/) に URL を渡す | Google | 読み込むドキュメントの ID |
 | 論文 (DOI) モード | OpenAlex・Europe PMC・arXiv | 入力した DOI |
 | 読み上げ (reader/) で Gemini TTS を選ぶ | Google | 読み上げる英文と、先読みする次の 2 文（macOS の `say` と Kokoro では送信しません） |
 
@@ -254,7 +281,7 @@ translation_review.py   本体（サーバーと画面を 1 ファイルに同�
 requirements.txt        Google ドキュメント連携用の追加ライブラリ（任意）
 README.md / README.en.md
 docs/                   スクリーンショット
-reader/                 英文の読み上げツール（server.py・index.html・sample.txt・requirements.txt）
+reader/                 英文の読み上げツール（server.py・gdoc.py・index.html・pronunciations.txt・sample.txt・requirements.txt）
 ejdict/                 英和辞書データ（初回起動時に自動作成）
 credentials.json        OAuth クライアント（Drive を使う場合に自分で配置。秘密）
 ~/.config/translation-review/token.json   Google ログイン情報（初回ログイン時に自動作成。秘密）

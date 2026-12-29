@@ -5,10 +5,15 @@ none) and synthesized audio
 (macOS `say`, Kokoro on this computer, or the Gemini TTS API). Standard
 library only, except that Kokoro needs requirements.txt and two model files.
 
+Usage: python3 server.py [Google Docs URL]
+With a URL, that document is read instead of text.txt, and the refresh
+button fetches its latest version (see gdoc.py).
+
 Gemini API key: environment variable GEMINI_API_KEY (or GOOGLE_API_KEY),
 or the first line of gemini_api_key.txt next to this file.
 """
 
+import argparse
 import base64
 import errno
 import hashlib
@@ -21,6 +26,7 @@ import subprocess
 import sys
 import tempfile
 import threading
+import unicodedata
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -28,9 +34,14 @@ import zipfile
 from collections import defaultdict
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
+import gdoc
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 TEXT_PATH = os.path.join(HERE, "text.txt")
 SAMPLE_PATH = os.path.join(HERE, "sample.txt")
+# later files take priority; the .local one is private (ignored by git)
+PRONUNCIATION_PATHS = [os.path.join(HERE, "pronunciations.txt"),
+                       os.path.join(HERE, "pronunciations.local.txt")]
 CACHE_DIR = os.path.join(HERE, "cache")
 KOKORO_MODEL = os.path.join(HERE, "models", "kokoro-v1.0.onnx")
 KOKORO_VOICES = os.path.join(HERE, "models", "voices-v1.0.bin")
@@ -42,6 +53,25 @@ os.makedirs(CACHE_DIR, exist_ok=True)
 
 
 # ---------- text ----------
+
+_doc = {"ref": None, "text": ""}  # the Google Doc given on the command line
+
+
+def load_doc():
+    """Fetch the latest version of the Google Doc, if one is in use."""
+    if _doc["ref"]:
+        name, _doc["text"] = gdoc.fetch(_doc["ref"])
+        return name
+    return None
+
+
+def read_text():
+    if _doc["ref"]:
+        return _doc["text"]
+    path = TEXT_PATH if os.path.exists(TEXT_PATH) else SAMPLE_PATH
+    with open(path, encoding="utf-8") as f:
+        return f.read()
+
 
 def parse_text():
     """text.txt -> [{title, paragraphs: [[{id, text, speak}]]}].
@@ -56,38 +86,55 @@ def parse_text():
             chapters[-1]["paragraphs"].append(list(para))
         para.clear()
 
-    path = TEXT_PATH if os.path.exists(TEXT_PATH) else SAMPLE_PATH
-    with open(path, encoding="utf-8") as f:
-        for raw in f:
-            line = raw.strip()
-            if line.startswith("# "):
-                flush()
-                chapters.append({"title": line[2:].strip(), "paragraphs": []})
-            elif not line:
-                flush()
-            else:
-                if not chapters:
-                    chapters.append({"title": "", "paragraphs": []})
-                display, _, spoken = line.partition("||")
-                para.append({"text": display.strip(), "speak": spoken.strip() or None})
-        flush()
+    for raw in read_text().splitlines():
+        line = raw.strip()
+        if line.startswith("# "):
+            flush()
+            chapters.append({"title": line[2:].strip(), "paragraphs": []})
+        elif not line:
+            flush()
+        else:
+            if not chapters:
+                chapters.append({"title": "", "paragraphs": []})
+            display, _, spoken = line.partition("||")
+            para.append({"text": display.strip(), "speak": spoken.strip() or None})
+    flush()
 
-    for c, ch in enumerate(chapters):
-        for p, sents in enumerate(ch["paragraphs"]):
-            for s, sent in enumerate(sents):
-                sent["id"] = f"{c}.{p}.{s}"
-                sent["speak"] = sent["speak"] or to_spoken(sent["text"])
+    pronunciations = load_pronunciations()
+    for ch in chapters:
+        for sents in ch["paragraphs"]:
+            for sent in sents:
+                sent["speak"] = sent["speak"] or to_spoken(sent["text"], pronunciations)
+                # from the content, so that a page showing an older version of
+                # the text never plays a different sentence
+                sent["id"] = hashlib.sha1(f"{sent['text']}|{sent['speak']}".encode()).hexdigest()[:16]
     return chapters
 
 
 SUBS = [
+    (r"\s*\[\d+(?:\s*[,–-]\s*\d+)*\]", ""),  # citation numbers
+    (r"https?://\S+", "the linked page"),
+    (r"^\(([A-Z0-9])\)\s*", r"\1: "),
+    (r"[\[\]“”]", ""),
+    (r"\b[A-Z]+(?:_[A-Z]+)+\b", lambda m: m[0].replace("_", " ").lower()),
+    (r"_", " "),
+    (r"\s*°C\b", " degrees Celsius"),
+    (r"\bng/[μµ]L\b", "nanograms per microliter"),
+    (r"[μµ]L\b", "microliters"),
+    (r"[μµ]M\b", "micromolar"),
+    (r"\bnM\b", "nanomolar"),
+    (r"\bpg\b", "picograms"),
+    (r"\bfg\b", "femtograms"),
+    (r"\s*→\s*", " to "),
+    (r"5′", "5 prime"),
+    (r"(\d)([⁰¹²³⁴⁵⁶⁷⁸⁹]+)", lambda m: m[1] + " to the power of " + unicodedata.normalize("NFKC", m[2])),
     (r"\(Fig\. (\d+) \((\d+)\)\)", r", Figure \1, step \2,"),
     (r"\(Fig\. (\d+)\)", r", Figure \1,"),
     (r"\be\.g\.,", "for example,"),
     (r"\bi\.e\.,", "that is,"),
     (r"≤\s*", "at most "),
     (r"(\d)–(\d)", r"\1 to \2"),
-    (r"(\d)×", r"\1 times"),
+    (r"(\d)×\s*", r"\1 times "),
     (r"(\d)%", r"\1 percent"),
     (r"3′", "3 prime"),
     (r"Cq′", "C q prime"),
@@ -106,8 +153,30 @@ SUBS = [
 ]
 
 
-def to_spoken(text):
+def load_pronunciations():
+    """[(pattern, replacement)] from the "word = spelling" lines, longest word first."""
+    words = {}
+    for path in PRONUNCIATION_PATHS:
+        if os.path.exists(path):
+            with open(path, encoding="utf-8-sig") as f:
+                for line in f:
+                    word, eq, spoken = line.partition("=")
+                    if eq and word.strip() and spoken.strip() and not line.lstrip().startswith("#"):
+                        words[word.strip()] = spoken.strip()
+    rules = []
+    for word in sorted(words, key=len, reverse=True):
+        suffix = word.startswith("-")
+        rules.append((re.compile(("(?<=[A-Za-z0-9])" if suffix else "(?<![A-Za-z0-9])")
+                                 + re.escape(word) + "(s?)(?![A-Za-z0-9])"),
+                      (" " if suffix else "") + words[word]))
+    return rules
+
+
+def to_spoken(text, pronunciations=()):
     s = text
+    for pat, spoken in pronunciations:
+        # add the plural s, unless the spelling already ends in one (GiBs)
+        s = pat.sub(lambda m: spoken if spoken.endswith("s") else spoken + m[1], s)
     for pat, rep in SUBS:
         s = re.sub(pat, rep, s)
     # remaining parentheses become comma-delimited asides
@@ -337,6 +406,10 @@ class Handler(BaseHTTPRequestHandler):
                 with open(os.path.join(HERE, "index.html"), "rb") as f:
                     self.send(200, f.read(), "text/html; charset=utf-8", {"Cache-Control": "no-store"})
             elif url.path == "/api/doc":
+                try:
+                    load_doc()
+                except gdoc.DocError as e:
+                    return self.json({"error": str(e)}, 502)
                 self.json(parse_text())
             elif url.path == "/api/voices":
                 self.json({"say": say_voices(), "kokoro": kokoro_voices(),
@@ -352,7 +425,7 @@ class Handler(BaseHTTPRequestHandler):
         engine, voice, sid = q.get("engine", "say"), q.get("voice", "Samantha"), q.get("id", "")
         sent = find_sentence(sid)
         if not sent:
-            return self.json({"error": f"unknown sentence {sid}"}, 404)
+            return self.json({"error": "この文は今の原稿にありません。「更新」を押してください"}, 404)
         text = sent["speak"]
         key = hashlib.sha1(f"{engine}|{voice}|{text}".encode()).hexdigest()
         path = os.path.join(CACHE_DIR, key + ".wav")
@@ -375,6 +448,15 @@ class Handler(BaseHTTPRequestHandler):
 
 
 if __name__ == "__main__":
+    args = argparse.ArgumentParser(description="英文の読み上げサーバー")
+    args.add_argument("doc", nargs="?", metavar="URL", help="読み上げる Google ドキュメントの URL または ID (省略時は text.txt)")
+    _doc["ref"] = args.parse_args().doc
+    try:
+        name = load_doc()
+    except gdoc.DocError as e:
+        sys.exit(str(e))
+    if name:
+        print(f"Loaded: {name}", file=sys.stderr)
     for port in range(PORT, PORT + 20):
         try:
             server = ThreadingHTTPServer(("127.0.0.1", port), Handler)

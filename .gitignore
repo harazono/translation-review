@@ -22,5 +22,6 @@ gemini_api_key.txt
 reader/*.txt
 !reader/sample.txt
 !reader/requirements.txt
+!reader/pronunciations.txt
 reader/cache/
 reader/models/
