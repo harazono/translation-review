@@ -19,6 +19,8 @@ venv/
 gemini_api_key.txt
 .env
 .env.*
-reader/text.txt
+reader/*.txt
+!reader/sample.txt
+!reader/requirements.txt
 reader/cache/
 reader/models/
