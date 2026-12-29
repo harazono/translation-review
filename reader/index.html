@@ -179,6 +179,7 @@ async function playIndex(i) {
 
 function start(i) {
   stop(false);
+  if (!flat[i]) { status('読み上げる文がありません。text.txt を確認してください。', true); return; }
   queue = unitIndices(i);
   playing = true; setPlayBtn();
   playIndex(queue[0]);
@@ -204,6 +205,7 @@ function toggle() {
   start(cur);
 }
 function move(dir) {
+  if (!flat.length) return;
   let i = cur;
   if (mode === 'sentence') i = cur + dir;
   else {
@@ -216,7 +218,7 @@ function move(dir) {
   stop(); cur = i; highlight();
   if (was || mode === 'sentence') start(cur);
 }
-function replay() { start(unitStart(cur)); }
+function replay() { start(flat[cur] ? unitStart(cur) : cur); }
 
 function setMode(m) {
   mode = m; store.set('mode', m);

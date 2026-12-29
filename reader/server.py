@@ -299,6 +299,9 @@ class Handler(BaseHTTPRequestHandler):
         self.send_response(code)
         self.send_header("Content-Type", ctype)
         self.send_header("Content-Length", str(len(body)))
+        # Never let another page embed this one (clickjacking)
+        self.send_header("X-Frame-Options", "DENY")
+        self.send_header("Content-Security-Policy", "frame-ancestors 'none'")
         for k, v in (extra or {}).items():
             self.send_header(k, v)
         self.end_headers()
@@ -307,12 +310,25 @@ class Handler(BaseHTTPRequestHandler):
     def json(self, obj, code=200):
         self.send(code, json.dumps(obj, ensure_ascii=False).encode(), "application/json; charset=utf-8")
 
-    def do_GET(self):
-        # Reject DNS rebinding and calls from other sites: the text may be
-        # unpublished, and Gemini requests cost money
+    def is_allowed(self):
+        """Reject DNS rebinding and calls from other origins.
+
+        The text may be unpublished, and Gemini requests cost money. Pages on
+        other localhost ports are "same-site", so only this exact origin may
+        use the API. The page itself may be opened from a link.
+        """
         port = self.server.server_port
-        if (self.headers.get("Host", "") not in (f"127.0.0.1:{port}", f"localhost:{port}")
-                or self.headers.get("Sec-Fetch-Site") == "cross-site" and self.path.startswith("/api/")):
+        host = self.headers.get("Host", "")
+        if host not in (f"127.0.0.1:{port}", f"localhost:{port}"):
+            return False
+        if self.headers.get("Origin", f"http://{host}") != f"http://{host}":
+            return False
+        # "none" is a URL typed by the user; the header is absent outside browsers
+        return (not self.path.startswith("/api/")
+                or self.headers.get("Sec-Fetch-Site", "none") in ("same-origin", "none"))
+
+    def do_GET(self):
+        if not self.is_allowed():
             return self.json({"error": "forbidden"}, 403)
         url = urllib.parse.urlparse(self.path)
         q = dict(urllib.parse.parse_qsl(url.query))
