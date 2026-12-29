@@ -190,7 +190,8 @@ python3 reader/server.py "https://docs.google.com/document/d/…/edit"
 
 - This uses the read-only sign-in saved by the main tool, so load a document from Drive there once first
   (see [Loading from Google Docs](#loading-from-google-docs)). No extra package is needed.
-- Reloading the page fetches the latest version.
+- The "更新" (refresh) button, or the U key, fetches the latest version. Your position is kept, and playback goes on
+  if the sentence being read has not changed.
 - Struck-through text, tables, images and the reference list are not read. Headings become chapters.
 
 ### Using Kokoro

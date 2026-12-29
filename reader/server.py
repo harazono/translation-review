@@ -6,8 +6,8 @@ none) and synthesized audio
 library only, except that Kokoro needs requirements.txt and two model files.
 
 Usage: python3 server.py [Google Docs URL]
-With a URL, that document is read instead of text.txt, and reloading the page
-fetches its latest version (see gdoc.py).
+With a URL, that document is read instead of text.txt, and the refresh
+button fetches its latest version (see gdoc.py).
 
 Gemini API key: environment variable GEMINI_API_KEY (or GOOGLE_API_KEY),
 or the first line of gemini_api_key.txt next to this file.
@@ -97,11 +97,13 @@ def parse_text():
             para.append({"text": display.strip(), "speak": spoken.strip() or None})
     flush()
 
-    for c, ch in enumerate(chapters):
-        for p, sents in enumerate(ch["paragraphs"]):
-            for s, sent in enumerate(sents):
-                sent["id"] = f"{c}.{p}.{s}"
+    for ch in chapters:
+        for sents in ch["paragraphs"]:
+            for sent in sents:
                 sent["speak"] = sent["speak"] or to_spoken(sent["text"])
+                # from the content, so that a page showing an older version of
+                # the text never plays a different sentence
+                sent["id"] = hashlib.sha1(f"{sent['text']}|{sent['speak']}".encode()).hexdigest()[:16]
     return chapters
 
 
@@ -397,7 +399,7 @@ class Handler(BaseHTTPRequestHandler):
         engine, voice, sid = q.get("engine", "say"), q.get("voice", "Samantha"), q.get("id", "")
         sent = find_sentence(sid)
         if not sent:
-            return self.json({"error": f"unknown sentence {sid}"}, 404)
+            return self.json({"error": "この文は今の原稿にありません。「更新」を押してください"}, 404)
         text = sent["speak"]
         key = hashlib.sha1(f"{engine}|{voice}|{text}".encode()).hexdigest()
         path = os.path.join(CACHE_DIR, key + ".wav")
