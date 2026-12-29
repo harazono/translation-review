@@ -274,6 +274,7 @@ document.addEventListener('keydown', (e) => {
   $('speed').value = store.get('speed', '0.8'); $('speed').oninput();
   try {
     [doc, voices] = await Promise.all([fetch('/api/doc').then((r) => r.json()), fetch('/api/voices').then((r) => r.json())]);
+    if (doc.error) { status(doc.error, true); return; }
   } catch (e) { status('サーバーに接続できません: ' + e.message, true); return; }
   const gOpt = $('engine').querySelector('option[value=gemini]');
   if (!voices.gemini.available) gOpt.textContent = 'Gemini TTS（APIキー未設定）';

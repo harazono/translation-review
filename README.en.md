@@ -180,6 +180,19 @@ If the port is busy, the next free one is used. You can also choose a port with 
 - To use Gemini, set your API key in the environment variable `GEMINI_API_KEY`,
   or put it on the first line of `reader/gemini_api_key.txt`.
 
+### Reading a Google Doc aloud
+
+Pass a URL (or document ID) to read that document instead of `text.txt`. The document can stay private.
+
+```bash
+python3 reader/server.py "https://docs.google.com/document/d/…/edit"
+```
+
+- This uses the read-only sign-in saved by the main tool, so load a document from Drive there once first
+  (see [Loading from Google Docs](#loading-from-google-docs)). No extra package is needed.
+- Reloading the page fetches the latest version.
+- Struck-through text, tables, images and the reference list are not read. Headings become chapters.
+
 ### Using Kokoro
 
 Requires Python 3.10 to 3.14. This downloads the model (about 350 MB) and libraries (about 40 MB).
@@ -208,7 +221,7 @@ The tool handles unpublished manuscripts, so it is built as follows.
 |---|---|---|
 | Clicking a word / "辞書で調べる" | dictionaryapi.dev | That word or phrase only (nothing if you turn off "英英辞書（オンライン）も使う" in the sidebar) |
 | Links in the dictionary popup | Weblio, Eijiro, Cambridge, Google | The word, only when you click a link |
-| Loading from Drive | Google | The IDs of the documents you load |
+| Loading from Drive, or passing a URL to read-aloud (reader/) | Google | The IDs of the documents you load |
 | Paper (DOI) mode | OpenAlex, Europe PMC, arXiv | The DOI you enter |
 | Read-aloud (reader/) with Gemini TTS | Google | The text being read and the next two sentences, fetched ahead (nothing with macOS `say` or Kokoro) |
 
@@ -260,7 +273,7 @@ translation_review.py   The tool (server and page in one file)
 requirements.txt        Extra package for the Google Docs integration (optional)
 README.md / README.en.md
 docs/                   Screenshots
-reader/                 Read-aloud tool (server.py, index.html, sample.txt, requirements.txt)
+reader/                 Read-aloud tool (server.py, gdoc.py, index.html, sample.txt, requirements.txt)
 ejdict/                 English–Japanese dictionary data (created on first launch)
 credentials.json        OAuth client (you add it to use Drive; keep it secret)
 ~/.config/translation-review/token.json   Google sign-in (created on first sign-in; keep it secret)
