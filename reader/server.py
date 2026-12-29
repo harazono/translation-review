@@ -10,6 +10,7 @@ or the first line of gemini_api_key.txt next to this file.
 """
 
 import base64
+import errno
 import hashlib
 import importlib.util
 import json
@@ -34,7 +35,6 @@ CACHE_DIR = os.path.join(HERE, "cache")
 KOKORO_MODEL = os.path.join(HERE, "models", "kokoro-v1.0.onnx")
 KOKORO_VOICES = os.path.join(HERE, "models", "voices-v1.0.bin")
 PORT = int(os.environ.get("PORT", "8765"))
-ALLOWED_HOSTS = {f"127.0.0.1:{PORT}", f"localhost:{PORT}"}
 GEMINI_BASE = "https://generativelanguage.googleapis.com/v1beta"
 GEMINI_VOICES = ["Kore", "Puck", "Charon", "Aoede", "Fenrir", "Leda", "Orus", "Zephyr"]
 
@@ -310,7 +310,8 @@ class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
         # Reject DNS rebinding and calls from other sites: the text may be
         # unpublished, and Gemini requests cost money
-        if (self.headers.get("Host", "") not in ALLOWED_HOSTS
+        port = self.server.server_port
+        if (self.headers.get("Host", "") not in (f"127.0.0.1:{port}", f"localhost:{port}")
                 or self.headers.get("Sec-Fetch-Site") == "cross-site" and self.path.startswith("/api/")):
             return self.json({"error": "forbidden"}, 403)
         url = urllib.parse.urlparse(self.path)
@@ -358,5 +359,18 @@ class Handler(BaseHTTPRequestHandler):
 
 
 if __name__ == "__main__":
-    print(f"Serving on http://localhost:{PORT}", file=sys.stderr)
-    ThreadingHTTPServer(("127.0.0.1", PORT), Handler).serve_forever()
+    for port in range(PORT, PORT + 20):
+        try:
+            server = ThreadingHTTPServer(("127.0.0.1", port), Handler)
+            break
+        except OSError as e:
+            if e.errno != errno.EADDRINUSE:
+                raise
+            print(f"Port {port} is in use, trying the next one", file=sys.stderr)
+    else:
+        sys.exit("No free port found. Set PORT to another number.")
+    print(f"Open http://127.0.0.1:{server.server_port} (Ctrl+C to stop)", file=sys.stderr)
+    try:
+        server.serve_forever()
+    except KeyboardInterrupt:
+        pass

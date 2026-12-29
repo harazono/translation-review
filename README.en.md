@@ -167,7 +167,8 @@ Its interface is in Japanese.
 python3 reader/server.py
 ```
 
-Open `http://localhost:8765`. Set the environment variable `PORT` to use another port.
+Open the URL printed in the terminal (normally `http://127.0.0.1:8765`).
+If the port is busy, the next free one is used. You can also choose a port with the environment variable `PORT`.
 
 - Put your text in `reader/text.txt` (without it, the bundled `sample.txt` is shown).
   Write one sentence per line; a blank line starts a new paragraph, and a line starting with `# ` is a chapter heading.
