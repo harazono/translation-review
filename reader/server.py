@@ -148,6 +148,7 @@ SUBS = [
     (r"\bCq\b", "C q"),
     (r"\bWGS\b", "W G S"),
     (r"\brDNA\b", "r DNA"),
+    (r"\b(\d+)S\b", r"\1 S"),  # 18S, 5.8S: "eighteen S", not "eighteens"
     (r"\bk = (\d+)", r"k equals \1"),
     (r"(\w)/(\w)", r"\1 \2"),
 ]
